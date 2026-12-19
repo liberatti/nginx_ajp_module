@@ -741,7 +741,7 @@ ngx_http_ajp_merge_loc_conf(ngx_conf_t *cf, void *parent, void *child)
 	    conf->secret = prev->secret;
     }
 
-#if (NGX_HTTP_CACHE)
+#if (NGX_HTTP_CACHE) && (nginx_version >= 1007009)
 
     if (conf->upstream.store > 0) {
         conf->upstream.cache = 0;
