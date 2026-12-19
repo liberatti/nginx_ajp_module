@@ -9,11 +9,7 @@
 #include "ngx_http_ajp_module.h"
 
 #define AJP13_DEF_HOST "127.0.0.1"
-#ifdef NETWARE
-#define AJP13_DEF_PORT 9009     /* default to 9009 since 8009 is used by OS */
-#else
 #define AJP13_DEF_PORT 8009
-#endif
 
 #define AJP13_HTTPS_INDICATOR           "HTTPS"
 #define AJP13_SSL_CLIENT_CERT_INDICATOR "SSL_CLIENT_CERT"
@@ -91,6 +87,7 @@ typedef struct ajp_msg {
 #define SC_A_REQ_ATTRIBUTE      (unsigned char)10
 #define SC_A_SSL_KEY_SIZE       (unsigned char)11
 #define SC_A_SECRET             (unsigned char)12
+#define SC_A_STORED_METHOD      (unsigned char)13
 #define SC_A_ARE_DONE           (unsigned char)0xFF
 
 /*
@@ -163,6 +160,7 @@ typedef struct ajp_msg {
 #define SC_M_MERGE              (unsigned char)25
 #define SC_M_BASELINE_CONTROL   (unsigned char)26
 #define SC_M_MKACTIVITY         (unsigned char)27
+#define SC_M_JK_STORED          (unsigned char)0xFF
 
 
 /*

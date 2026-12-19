@@ -108,7 +108,7 @@ static ngx_command_t  ngx_http_ajp_commands[] = {
 
     { ngx_string("ajp_max_data_packet_size"),
       NGX_HTTP_MAIN_CONF|NGX_HTTP_SRV_CONF|NGX_HTTP_LOC_CONF|NGX_CONF_TAKE1,
-      ngx_conf_set_str_slot,
+      ngx_conf_set_size_slot,
       NGX_HTTP_LOC_CONF_OFFSET,
       offsetof(ngx_http_ajp_loc_conf_t, max_ajp_data_packet_size_conf),
       NULL },
@@ -476,12 +476,7 @@ ngx_http_ajp_store(ngx_conf_t *cf, ngx_command_t *cmd, void *conf)
 
 #if (NGX_HTTP_CACHE)
 
-#if (nginx_version >= 1007009)
     if (alcf->upstream.cache > 0)
-#else
-    if (alcf->upstream.cache != NGX_CONF_UNSET_PTR
-        && alcf->upstream.cache != NULL)
-#endif
     {
         return "is incompatible with \"ajp_cache\"";
     }
@@ -550,27 +545,17 @@ ngx_http_ajp_cache(ngx_conf_t *cf, ngx_command_t *cmd, void *conf)
     ngx_http_ajp_loc_conf_t *alcf = conf;
 
     ngx_str_t  *value;
-#if (nginx_version >= 1007009)
     ngx_http_complex_value_t           cv;
     ngx_http_compile_complex_value_t   ccv;
-#endif
 
     value = cf->args->elts;
 
-#if (nginx_version >= 1007009)
     if (alcf->upstream.cache != NGX_CONF_UNSET) {
-#else
-    if (alcf->upstream.cache != NGX_CONF_UNSET_PTR) {
-#endif
         return "is duplicate";
     }
 
     if (ngx_strcmp(value[1].data, "off") == 0) {
-#if (nginx_version >= 1007009)
         alcf->upstream.cache = 0;
-#else
-        alcf->upstream.cache = NULL;
-#endif
         return NGX_CONF_OK;
     }
 
@@ -578,7 +563,6 @@ ngx_http_ajp_cache(ngx_conf_t *cf, ngx_command_t *cmd, void *conf)
         return "is incompatible with \"ajp_store\"";
     }
 
-#if (nginx_version >= 1007009)
     alcf->upstream.cache = 1;
 
     ngx_memzero(&ccv, sizeof(ngx_http_compile_complex_value_t));
@@ -609,13 +593,6 @@ ngx_http_ajp_cache(ngx_conf_t *cf, ngx_command_t *cmd, void *conf)
     if (alcf->upstream.cache_zone == NULL) {
         return NGX_CONF_ERROR;
     }
-#else
-    alcf->upstream.cache = ngx_shared_memory_add(cf, &value[1], 0,
-                                                 &ngx_http_ajp_module);
-    if (alcf->upstream.cache == NULL) {
-        return NGX_CONF_ERROR;
-    }
-#endif
 
     return NGX_CONF_OK;
 }
@@ -727,11 +704,7 @@ ngx_http_ajp_create_loc_conf(ngx_conf_t *cf)
     conf->upstream.pass_request_body = NGX_CONF_UNSET;
 
 #if (NGX_HTTP_CACHE)
-#if (nginx_version >= 1007009)
     conf->upstream.cache = NGX_CONF_UNSET;
-#else
-    conf->upstream.cache = NGX_CONF_UNSET_PTR;
-#endif
     conf->upstream.cache_min_uses = NGX_CONF_UNSET_UINT;
     conf->upstream.cache_valid = NGX_CONF_UNSET_PTR;
     conf->upstream.cache_lock = NGX_CONF_UNSET;
@@ -768,7 +741,7 @@ ngx_http_ajp_merge_loc_conf(ngx_conf_t *cf, void *parent, void *child)
 	    conf->secret = prev->secret;
     }
 
-#if (NGX_HTTP_CACHE) && (nginx_version >= 1007009)
+#if (NGX_HTTP_CACHE)
 
     if (conf->upstream.store > 0) {
         conf->upstream.cache = 0;
@@ -945,7 +918,6 @@ ngx_http_ajp_merge_loc_conf(ngx_conf_t *cf, void *parent, void *child)
 
 #if (NGX_HTTP_CACHE)
 
-#if (nginx_version >= 1007009)
     if (conf->upstream.cache == NGX_CONF_UNSET) {
         ngx_conf_merge_value(conf->upstream.cache,
                               prev->upstream.cache, 0);
@@ -958,15 +930,6 @@ ngx_http_ajp_merge_loc_conf(ngx_conf_t *cf, void *parent, void *child)
         ngx_shm_zone_t  *shm_zone;
 
         shm_zone = conf->upstream.cache_zone;
-#else
-    ngx_conf_merge_ptr_value(conf->upstream.cache,
-                             prev->upstream.cache, NULL);
-
-    if (conf->upstream.cache && conf->upstream.cache->data == NULL) {
-        ngx_shm_zone_t  *shm_zone;
-
-        shm_zone = conf->upstream.cache;
-#endif
 
         ngx_conf_log_error(NGX_LOG_EMERG, cf, 0,
                            "\"ajp_cache\" zone \"%V\" is unknown, "

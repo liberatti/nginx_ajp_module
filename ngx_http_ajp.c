@@ -216,7 +216,7 @@ sc_for_req_get_header_vaule_by_hash(ngx_list_part_t *part,
         }
 
         if (header[i].hash == hash) {
-            return &header->value;
+            return &header[i].value;
         }
     }
 
@@ -229,7 +229,7 @@ sc_for_req_method_by_id(ngx_http_request_t *r)
 {
     int method_id = r->method;
 
-    if (method_id <= NGX_HTTP_UNKNOWN || method_id > NGX_HTTP_TRACE) {
+    if (method_id <= NGX_HTTP_UNKNOWN) {
         return UNKNOWN_METHOD;
     }
 
@@ -263,7 +263,7 @@ sc_for_req_method_by_id(ngx_http_request_t *r)
         case NGX_HTTP_TRACE:
             return SC_M_TRACE;
         default:
-            return UNKNOWN_METHOD;
+            return (r->method_name.len > 0) ? SC_M_JK_STORED : UNKNOWN_METHOD;
     }
 }
 
@@ -290,7 +290,7 @@ sc_for_req_auth_type(ngx_http_request_t *r, ngx_str_t *auth_type)
 
     if (i > 0) {
         auth_type->data = auth->data;
-        auth_type->len = i - 1;
+        auth_type->len = i;
     }
 }
 
@@ -335,20 +335,40 @@ get_res_unknown_header_by_str(ngx_str_t *name,
 
 static ngx_uint_t
 sc_for_req_get_ssl_cert(ngx_connection_t *c, ngx_pool_t *pool, ngx_str_t *data) {
-    ngx_ssl_get_raw_certificate(c, pool, data);
+    ngx_str_null(data);
+    if (c->ssl == NULL
+        || ngx_ssl_get_raw_certificate(c, pool, data) != NGX_OK
+        || data->data == NULL)
+    {
+        ngx_str_null(data);
+        return 0;
+    }
     return data->len;
 }
 
 static ngx_uint_t
 sc_for_req_get_ssl_cipher(ngx_connection_t *c, ngx_pool_t *pool, ngx_str_t *data) {
-    ngx_ssl_get_cipher_name(c, pool, data);
-    data->len = ngx_strlen(data->data);
+    ngx_str_null(data);
+    if (c->ssl == NULL
+        || ngx_ssl_get_cipher_name(c, pool, data) != NGX_OK
+        || data->data == NULL)
+    {
+        ngx_str_null(data);
+        return 0;
+    }
     return data->len;
 }
 
 static ngx_uint_t
 sc_for_req_get_ssl_session(ngx_connection_t *c, ngx_pool_t *pool, ngx_str_t *data) {
-    ngx_ssl_get_session_id(c, pool, data);
+    ngx_str_null(data);
+    if (c->ssl == NULL
+        || ngx_ssl_get_session_id(c, pool, data) != NGX_OK
+        || data->data == NULL)
+    {
+        ngx_str_null(data);
+        return 0;
+    }
     return data->len;
 }
 
@@ -357,8 +377,8 @@ sc_for_req_get_ssl_key_size(ngx_connection_t *c, ngx_pool_t *pool) {
     int usekeysize = 0, algkeysize = 0;
     const SSL_CIPHER *cipher;
 
-    if(c->ssl->connection != NULL)
-        if((cipher = SSL_get_current_cipher(c->ssl->connection)) != NULL)
+    if (c->ssl != NULL && c->ssl->connection != NULL)
+        if ((cipher = SSL_get_current_cipher(c->ssl->connection)) != NULL)
             usekeysize = SSL_CIPHER_get_bits(cipher, &algkeysize);
 
     return usekeysize;
@@ -405,7 +425,7 @@ ajp_marshal_into_msgb(ajp_msg_t *msg,
     u_char               is_ssl = 0;
     uint16_t             port;
     ngx_str_t            uri, *remote_host, *remote_addr;
-    ngx_str_t            temp_str, *jvm_route, port_str;
+    ngx_str_t            temp_str, *jvm_route, port_str, conn_val, *hdr_val;
     ngx_log_t           *log;
     ngx_uint_t           i, num_headers = 0;
     ngx_list_part_t     *part;
@@ -494,18 +514,18 @@ ajp_marshal_into_msgb(ajp_msg_t *msg,
                 }
             }
 
+            hdr_val = &header[i].value;
             if (sc == SC_REQ_CONNECTION) {
                 if (alcf->keep_conn) {
-                    header[i].value.data = (u_char *)"keep-alive";
-                    header[i].value.len = sizeof("keep-alive") - 1;
+                    ngx_str_set(&conn_val, "keep-alive");
                 }
                 else {
-                    header[i].value.data = (u_char *)"close";
-                    header[i].value.len = sizeof("close") - 1;
+                    ngx_str_set(&conn_val, "close");
                 }
+                hdr_val = &conn_val;
             }
 
-            if (ajp_msg_append_string(msg, &header[i].value)) {
+            if (ajp_msg_append_string(msg, hdr_val)) {
                 ngx_log_error(NGX_LOG_ERR, log, 0,
                               "ajp_marshal_into_msgb: "
                               "Error appending the header value");
@@ -514,7 +534,7 @@ ajp_marshal_into_msgb(ajp_msg_t *msg,
 
             ngx_log_debug4(NGX_LOG_DEBUG_HTTP, log, 0,
                            "ajp_marshal_into_msgb: Header[%d] [%V] = [%V], size:%z",
-                           i, &header[i].key, &header[i].value, ngx_buf_size(msg->buf));
+                           i, &header[i].key, hdr_val, ngx_buf_size(msg->buf));
         }
     }
 
@@ -673,6 +693,16 @@ ajp_marshal_into_msgb(ajp_msg_t *msg,
                        &temp_str, &port_str);
     }
 
+    if (method == SC_M_JK_STORED) {
+        if (ajp_msg_append_uint8(msg, SC_A_STORED_METHOD) ||
+                ajp_msg_append_string(msg, &r->method_name)) {
+            ngx_log_error(NGX_LOG_ERR, log, 0,
+                          "ajp_marshal_into_msgb: "
+                          "Error appending the stored method");
+            return AJP_EOVERFLOW;
+        }
+    }
+
     if (ajp_msg_append_uint8(msg, SC_A_ARE_DONE)) {
         ngx_log_error(NGX_LOG_ERR, log, 0,
                       "ajp_marshal_into_msgb: "
@@ -798,6 +828,7 @@ ajp_unmarshal_response(ajp_msg_t *msg,
         if (h == NULL) {
             return NGX_ERROR;
         }
+        ngx_memzero(h, sizeof(ngx_table_elt_t));
 
         if ((name & 0XFF00) == 0XA000) {
             ajp_msg_get_uint16(msg, &name);
