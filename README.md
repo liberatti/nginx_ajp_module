@@ -527,7 +527,7 @@ Defines the directory for storing temporary files containing large responses rec
 
 ## Changelog
 
-### Unreleased
+### v1.0.1
 
 - **NGINX >= 1.23.0 fix:** Zero-initialize `ngx_table_elt_t` (`h->next = NULL`) after `ngx_list_push` in `ajp_unmarshal_response` to prevent SIGSEGV on multi-value response headers (`Set-Cookie`, `Cache-Control`, `Link`).
 - **SSL helper safety (OpenSSL 3):** Initialize `ngx_str_t` outputs and guard `c->ssl != NULL`, `== NGX_OK`, and `data->data != NULL` in `sc_for_req_get_ssl_cert`, `sc_for_req_get_ssl_cipher`, `sc_for_req_get_ssl_session`, and `sc_for_req_get_ssl_key_size`.
@@ -535,6 +535,7 @@ Defines the directory for storing temporary files containing large responses rec
 - **Extended HTTP methods:** Support `PATCH` and other methods beyond `TRACE` using AJP13 `SC_M_JK_STORED` (`0xFF`) and `SC_A_STORED_METHOD` (`13`).
 - **Header handling:** Stop mutating `r->headers_in` `Connection` header in-place inside `ajp_marshal_into_msgb`.
 - **Bug fixes:** Fix off-by-one length in `sc_for_req_auth_type` and wrong array element returned in `sc_for_req_get_header_vaule_by_hash` (`Session-Route`).
+- **Repository cleanup & LTS alignment:** Target the last 3 NGINX Stable/LTS branches (`1.24.x`, `1.26.x`, `1.28.x`) and mainline (`1.29.x – 1.31.x`); remove pre-1.7.9 `#if (nginx_version >= 1007009)` and `#ifdef NETWARE` legacy code, obsolete docs (`README.markdown`, `README.wiki`, `util/`), and unused test fixtures (`test/webapps/`, `test/inc/`, `test/README`).
 
 ### v1.0.0
 
